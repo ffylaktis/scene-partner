@@ -1,0 +1,286 @@
+"use client";
+
+import { useEffect, useState, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { ParsedScript, TTSMode } from "@/types/script";
+import { loadScript, loadSelectedCharacter } from "@/lib/script-store";
+import { useRehearsal } from "@/lib/use-rehearsal";
+import { useTTS } from "@/lib/use-tts";
+import { useSpeechRecognition } from "@/lib/use-speech-recognition";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
+import {
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  RotateCcw,
+  Volume2,
+  Bot,
+  Mic,
+  MicOff,
+} from "lucide-react";
+
+export default function RehearsePage() {
+  const [script, setScript] = useState<ParsedScript | null>(null);
+  const [myCharacter, setMyCharacter] = useState<string>("");
+  const [ttsMode, setTtsMode] = useState<TTSMode>("browser");
+  const [ready, setReady] = useState(false);
+  const router = useRouter();
+
+  useEffect(() => {
+    const loaded = loadScript();
+    const char = loadSelectedCharacter();
+    if (!loaded || !char) {
+      router.push("/");
+      return;
+    }
+    setScript(loaded);
+    setMyCharacter(char);
+    setReady(true);
+  }, [router]);
+
+  if (!ready || !script || !myCharacter) {
+    return (
+      <main className="flex flex-1 items-center justify-center">
+        <p className="text-muted-foreground">Loading...</p>
+      </main>
+    );
+  }
+
+  return (
+    <RehearsalPlayer
+      script={script}
+      myCharacter={myCharacter}
+      ttsMode={ttsMode}
+      onTTSModeChange={setTtsMode}
+      onExit={() => router.push("/review")}
+    />
+  );
+}
+
+function RehearsalPlayer({
+  script,
+  myCharacter,
+  ttsMode,
+  onTTSModeChange,
+  onExit,
+}: {
+  script: ParsedScript;
+  myCharacter: string;
+  ttsMode: TTSMode;
+  onTTSModeChange: (mode: TTSMode) => void;
+  onExit: () => void;
+}) {
+  const rehearsal = useRehearsal(script, myCharacter);
+  const { speak, stop } = useTTS(ttsMode);
+  const isSpeakingRef = useRef(false);
+  const [micEnabled, setMicEnabled] = useState(true);
+
+  const mic = useSpeechRecognition({
+    onSpeechEnd: () => {
+      rehearsal.advance();
+    },
+    silenceTimeout: 2000,
+  });
+
+  const playCurrentBeat = useCallback(async () => {
+    const beat = rehearsal.currentBeat;
+    if (!beat) return;
+
+    if (beat.character === myCharacter) {
+      rehearsal.setWaiting();
+      if (micEnabled && mic.supported) {
+        mic.start();
+      }
+    } else {
+      mic.stop();
+      rehearsal.setPlaying();
+      if (!isSpeakingRef.current) {
+        isSpeakingRef.current = true;
+        try {
+          await speak(beat.line);
+        } finally {
+          isSpeakingRef.current = false;
+        }
+        rehearsal.advance();
+      }
+    }
+  }, [rehearsal.currentBeat, myCharacter, speak, rehearsal]);
+
+  useEffect(() => {
+    if (
+      rehearsal.status !== "paused" &&
+      rehearsal.status !== "finished" &&
+      rehearsal.currentBeat &&
+      !isSpeakingRef.current
+    ) {
+      playCurrentBeat();
+    }
+  }, [rehearsal.currentBeatIndex, rehearsal.status]);
+
+  function handleNext() {
+    stop();
+    mic.stop();
+    isSpeakingRef.current = false;
+    rehearsal.advance();
+  }
+
+  function handlePause() {
+    stop();
+    mic.stop();
+    isSpeakingRef.current = false;
+    rehearsal.pause();
+  }
+
+  function handleResume() {
+    rehearsal.resume();
+    playCurrentBeat();
+  }
+
+  function handleRewind() {
+    stop();
+    mic.stop();
+    isSpeakingRef.current = false;
+    rehearsal.rewind();
+  }
+
+  function handleSkip() {
+    stop();
+    mic.stop();
+    isSpeakingRef.current = false;
+    rehearsal.skip();
+  }
+
+  function handleRestart() {
+    stop();
+    mic.stop();
+    isSpeakingRef.current = false;
+    rehearsal.restart();
+  }
+
+  const { currentBeat, isMyLine, status, progress } = rehearsal;
+
+  return (
+    <main className="flex flex-1 flex-col items-center justify-between p-4">
+      {/* Header */}
+      <div className="w-full max-w-2xl">
+        <div className="mb-2 flex items-center justify-between">
+          <h1 className="text-lg font-semibold">{script.title}</h1>
+          <div className="flex items-center gap-2">
+            {mic.supported && (
+              <button
+                onClick={() => {
+                  if (mic.listening) mic.stop();
+                  setMicEnabled(!micEnabled);
+                }}
+                className={`flex items-center gap-1 rounded-full border border-border px-3 py-1 text-xs transition-colors hover:bg-muted ${micEnabled ? "" : "opacity-50"}`}
+              >
+                {micEnabled ? <Mic className="h-3 w-3" /> : <MicOff className="h-3 w-3" />}
+                {micEnabled ? "Mic On" : "Mic Off"}
+              </button>
+            )}
+            <button
+              onClick={() =>
+                onTTSModeChange(ttsMode === "browser" ? "ai" : "browser")
+              }
+              className="flex items-center gap-1 rounded-full border border-border px-3 py-1 text-xs transition-colors hover:bg-muted"
+            >
+              {ttsMode === "browser" ? (
+                <Volume2 className="h-3 w-3" />
+              ) : (
+                <Bot className="h-3 w-3" />
+              )}
+              {ttsMode === "browser" ? "Browser TTS" : "AI Voice"}
+            </button>
+            <Button variant="ghost" size="sm" onClick={onExit}>
+              Exit
+            </Button>
+          </div>
+        </div>
+        <Progress value={progress} className="h-1" />
+        <p className="mt-1 text-xs text-muted-foreground">
+          Line {rehearsal.currentBeatIndex + 1} of {script.beats.length}
+        </p>
+      </div>
+
+      {/* Main display */}
+      <div className="flex w-full max-w-2xl flex-1 items-center justify-center">
+        {status === "finished" ? (
+          <div className="text-center">
+            <h2 className="text-2xl font-bold">Scene Complete</h2>
+            <p className="mt-2 text-muted-foreground">Great work!</p>
+            <div className="mt-6 flex gap-3">
+              <Button onClick={handleRestart} variant="outline">
+                <RotateCcw className="mr-2 h-4 w-4" />
+                Run Again
+              </Button>
+              <Button onClick={onExit}>Back to Script</Button>
+            </div>
+          </div>
+        ) : currentBeat ? (
+          <Card className="w-full p-6 md:p-10">
+            {currentBeat.stageDirection && (
+              <p className="mb-4 text-center text-sm italic text-muted-foreground">
+                ({currentBeat.stageDirection})
+              </p>
+            )}
+            <Badge
+              variant={isMyLine ? "default" : "secondary"}
+              className="mb-3"
+            >
+              {currentBeat.character}
+              {isMyLine && " (You)"}
+            </Badge>
+            {isMyLine ? (
+              <div>
+                <p className="text-2xl font-medium leading-relaxed md:text-3xl">
+                  Your line
+                </p>
+                <p className="mt-4 text-lg text-muted-foreground">
+                  {currentBeat.line}
+                </p>
+                {mic.listening && (
+                  <div className="mt-6 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                    <Mic className="h-4 w-4 animate-pulse text-red-500" />
+                    Listening{mic.mode === "speech" ? " (speech recognition)" : " (volume detection)"}... speak your line
+                  </div>
+                )}
+                <Button onClick={handleNext} size="lg" className="mt-4 w-full" variant={mic.listening ? "outline" : "default"}>
+                  {mic.listening ? "Skip (manual)" : "Done — Next Line"}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-2xl font-medium leading-relaxed md:text-3xl">
+                {currentBeat.line}
+              </p>
+            )}
+          </Card>
+        ) : null}
+      </div>
+
+      {/* Transport controls */}
+      {status !== "finished" && (
+        <div className="flex w-full max-w-2xl items-center justify-center gap-2 pb-4">
+          <Button variant="ghost" size="icon" onClick={handleRewind}>
+            <SkipBack className="h-5 w-5" />
+          </Button>
+          {status === "paused" ? (
+            <Button variant="outline" size="icon" onClick={handleResume}>
+              <Play className="h-5 w-5" />
+            </Button>
+          ) : (
+            <Button variant="outline" size="icon" onClick={handlePause}>
+              <Pause className="h-5 w-5" />
+            </Button>
+          )}
+          <Button variant="ghost" size="icon" onClick={handleSkip}>
+            <SkipForward className="h-5 w-5" />
+          </Button>
+        </div>
+      )}
+    </main>
+  );
+}
