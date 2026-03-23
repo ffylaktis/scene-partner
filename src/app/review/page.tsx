@@ -7,6 +7,7 @@ import {
   loadScript,
   saveScript,
   saveSelectedCharacter,
+  saveToLibrary,
 } from "@/lib/script-store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, Plus, Play } from "lucide-react";
+import { Trash2, Plus, Play, Timer } from "lucide-react";
 
 export default function ReviewPage() {
   const [script, setScript] = useState<ParsedScript | null>(null);
@@ -79,6 +80,7 @@ export default function ReviewPage() {
   function startRehearsal() {
     if (!script || !selectedCharacter) return;
     saveScript(script);
+    saveToLibrary(script);
     saveSelectedCharacter(selectedCharacter);
     router.push("/rehearse");
   }
@@ -134,6 +136,20 @@ export default function ReviewPage() {
                       target.style.height = target.scrollHeight + "px";
                     }}
                   />
+                  {beat.character === selectedCharacter && (
+                    <div className="flex shrink-0 items-center gap-0.5 rounded border border-border px-1 text-xs opacity-0 group-hover:opacity-100 transition-opacity" title="Silence delay (seconds)">
+                      <Timer className="h-3 w-3 text-muted-foreground" />
+                      <button
+                        onClick={() => updateBeat(i, { silenceDelay: Math.max(0.5, (beat.silenceDelay ?? 2) - 0.5) })}
+                        className="px-0.5 text-muted-foreground hover:text-foreground"
+                      >-</button>
+                      <span className="w-6 text-center">{beat.silenceDelay ?? 2}s</span>
+                      <button
+                        onClick={() => updateBeat(i, { silenceDelay: Math.min(10, (beat.silenceDelay ?? 2) + 0.5) })}
+                        className="px-0.5 text-muted-foreground hover:text-foreground"
+                      >+</button>
+                    </div>
+                  )}
                   <button
                     onClick={() => deleteBeat(i)}
                     className="shrink-0 p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { saveScript } from "@/lib/script-store";
+import { saveScript, saveToLibrary } from "@/lib/script-store";
 import { Upload, FileText, Loader2 } from "lucide-react";
 
 export function ScriptUpload() {
@@ -37,6 +37,7 @@ export function ScriptUpload() {
 
       const parsed = await res.json();
       saveScript(parsed);
+      saveToLibrary(parsed);
       router.push("/review");
     } catch {
       setError("Failed to parse the script. Please try again.");

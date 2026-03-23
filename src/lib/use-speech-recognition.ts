@@ -19,6 +19,12 @@ export function useSpeechRecognition({
   const [listening, setListening] = useState(false);
   const [mode, setMode] = useState<DetectionMode>(null);
 
+  // Keep latest values in refs so callbacks always use current values
+  const silenceTimeoutRef = useRef(silenceTimeout);
+  silenceTimeoutRef.current = silenceTimeout;
+  const onSpeechEndRef = useRef(onSpeechEnd);
+  onSpeechEndRef.current = onSpeechEnd;
+
   // Shared refs
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stoppedRef = useRef(false);
@@ -122,8 +128,8 @@ export function useSpeechRecognition({
       } else if (hasHeardVolumeRef.current && !silenceTimerRef.current) {
         silenceTimerRef.current = setTimeout(() => {
           stop();
-          onSpeechEnd();
-        }, silenceTimeout);
+          onSpeechEndRef.current();
+        }, silenceTimeoutRef.current);
       }
 
       animFrameRef.current = requestAnimationFrame(checkVolume);

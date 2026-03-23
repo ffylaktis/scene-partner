@@ -78,12 +78,16 @@ function RehearsalPlayer({
   const { speak, stop } = useTTS(ttsMode);
   const isSpeakingRef = useRef(false);
   const [micEnabled, setMicEnabled] = useState(true);
+  const [silenceDelay, setSilenceDelay] = useState(2);
+
+  // Per-beat delay: use beat-specific delay if set, otherwise global default
+  const currentDelay = rehearsal.currentBeat?.silenceDelay ?? silenceDelay;
 
   const mic = useSpeechRecognition({
     onSpeechEnd: () => {
       rehearsal.advance();
     },
-    silenceTimeout: 2000,
+    silenceTimeout: currentDelay * 1000,
   });
 
   const playCurrentBeat = useCallback(async () => {
@@ -171,16 +175,35 @@ function RehearsalPlayer({
           <h1 className="text-lg font-semibold">{script.title}</h1>
           <div className="flex items-center gap-2">
             {mic.supported && (
-              <button
-                onClick={() => {
-                  if (mic.listening) mic.stop();
-                  setMicEnabled(!micEnabled);
-                }}
-                className={`flex items-center gap-1 rounded-full border border-border px-3 py-1 text-xs transition-colors hover:bg-muted ${micEnabled ? "" : "opacity-50"}`}
-              >
-                {micEnabled ? <Mic className="h-3 w-3" /> : <MicOff className="h-3 w-3" />}
-                {micEnabled ? "Mic On" : "Mic Off"}
-              </button>
+              <>
+                <button
+                  onClick={() => {
+                    if (mic.listening) mic.stop();
+                    setMicEnabled(!micEnabled);
+                  }}
+                  className={`flex items-center gap-1 rounded-full border border-border px-3 py-1 text-xs transition-colors hover:bg-muted ${micEnabled ? "" : "opacity-50"}`}
+                >
+                  {micEnabled ? <Mic className="h-3 w-3" /> : <MicOff className="h-3 w-3" />}
+                  {micEnabled ? "Mic On" : "Mic Off"}
+                </button>
+                {micEnabled && (
+                  <div className="flex items-center gap-1 rounded-full border border-border px-2 py-1 text-xs">
+                    <button
+                      onClick={() => setSilenceDelay(Math.max(0.5, silenceDelay - 0.5))}
+                      className="px-1 hover:text-foreground text-muted-foreground"
+                    >
+                      -
+                    </button>
+                    <span className="w-8 text-center">{silenceDelay}s</span>
+                    <button
+                      onClick={() => setSilenceDelay(Math.min(10, silenceDelay + 0.5))}
+                      className="px-1 hover:text-foreground text-muted-foreground"
+                    >
+                      +
+                    </button>
+                  </div>
+                )}
+              </>
             )}
             <button
               onClick={() =>
@@ -245,7 +268,7 @@ function RehearsalPlayer({
                 {mic.listening && (
                   <div className="mt-6 flex items-center justify-center gap-2 text-sm text-muted-foreground">
                     <Mic className="h-4 w-4 animate-pulse text-red-500" />
-                    Listening{mic.mode === "speech" ? " (speech recognition)" : " (volume detection)"}... speak your line
+                    Listening ({currentDelay}s delay)... speak your line
                   </div>
                 )}
                 <Button onClick={handleNext} size="lg" className="mt-4 w-full" variant={mic.listening ? "outline" : "default"}>

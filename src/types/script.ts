@@ -3,6 +3,7 @@ export interface ScriptBeat {
   character: string;
   line: string;
   stageDirection?: string;
+  silenceDelay?: number; // seconds to wait after actor finishes speaking (per-line override)
 }
 
 export interface ParsedScript {
