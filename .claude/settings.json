@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx create-next-app@latest . --ts --tailwind --app --src-dir --eslint --use-npm)"
+    ]
+  }
+}
