@@ -24,9 +24,17 @@ export async function POST(req: Request) {
   const { text } = await req.json();
 
   if (!text || typeof text !== "string") {
-    return Response.json({ error: "No script text provided" }, { status: 400 });
+    return Response.json({ error: "No script text provided." }, { status: 400 });
   }
 
+  if (text.trim().length < 20) {
+    return Response.json(
+      { error: "Script is too short. Please paste a scene with at least a few lines of dialogue." },
+      { status: 400 }
+    );
+  }
+
+  try {
   const { experimental_output: parsed } = await generateText({
     model: anthropic("claude-sonnet-4-6"),
     output: Output.object({ schema: scriptSchema }),
@@ -44,5 +52,26 @@ Script:
 ${text}`,
   });
 
+  if (!parsed || !parsed.beats || parsed.beats.length === 0) {
+    return Response.json(
+      { error: "Could not identify any dialogue in the script. Make sure it contains character names and lines." },
+      { status: 422 }
+    );
+  }
+
+  if (parsed.characters.length < 2) {
+    return Response.json(
+      { error: "Only one character found. A scene needs at least two characters to rehearse with a partner." },
+      { status: 422 }
+    );
+  }
+
   return Response.json(parsed);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Unknown error";
+    return Response.json(
+      { error: `Failed to parse script: ${message}` },
+      { status: 500 }
+    );
+  }
 }

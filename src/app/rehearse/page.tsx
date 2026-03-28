@@ -21,7 +21,9 @@ import {
   Bot,
   Mic,
   MicOff,
+  Loader2,
 } from "lucide-react";
+import { toast } from "sonner";
 
 export default function RehearsePage() {
   const [script, setScript] = useState<ParsedScript | null>(null);
@@ -45,7 +47,10 @@ export default function RehearsePage() {
   if (!ready || !script || !myCharacter) {
     return (
       <main className="flex flex-1 items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Loader2 className="h-5 w-5 animate-spin" />
+          <span>Preparing rehearsal...</span>
+        </div>
       </main>
     );
   }
@@ -165,15 +170,21 @@ function RehearsalPlayer({
     rehearsal.restart();
   }
 
+  function handleTTSToggle() {
+    const next = ttsMode === "browser" ? "ai" : "browser";
+    onTTSModeChange(next);
+    toast.info(next === "ai" ? "Switched to AI Voice" : "Switched to Browser TTS");
+  }
+
   const { currentBeat, isMyLine, status, progress } = rehearsal;
 
   return (
     <main className="flex flex-1 flex-col items-center justify-between p-4">
       {/* Header */}
       <div className="w-full max-w-2xl">
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-semibold">{script.title}</h1>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {mic.supported && (
               <>
                 <button
@@ -182,15 +193,18 @@ function RehearsalPlayer({
                     setMicEnabled(!micEnabled);
                   }}
                   className={`flex items-center gap-1 rounded-full border border-border px-3 py-1 text-xs transition-colors hover:bg-muted ${micEnabled ? "" : "opacity-50"}`}
+                  aria-label={micEnabled ? "Disable microphone" : "Enable microphone"}
+                  aria-pressed={micEnabled}
                 >
-                  {micEnabled ? <Mic className="h-3 w-3" /> : <MicOff className="h-3 w-3" />}
+                  {micEnabled ? <Mic className="h-3 w-3" aria-hidden="true" /> : <MicOff className="h-3 w-3" aria-hidden="true" />}
                   {micEnabled ? "Mic On" : "Mic Off"}
                 </button>
                 {micEnabled && (
-                  <div className="flex items-center gap-1 rounded-full border border-border px-2 py-1 text-xs">
+                  <div className="flex items-center gap-1 rounded-full border border-border px-2 py-1 text-xs" role="group" aria-label="Silence delay">
                     <button
                       onClick={() => setSilenceDelay(Math.max(0.5, silenceDelay - 0.5))}
                       className="px-1 hover:text-foreground text-muted-foreground"
+                      aria-label="Decrease silence delay"
                     >
                       -
                     </button>
@@ -198,6 +212,7 @@ function RehearsalPlayer({
                     <button
                       onClick={() => setSilenceDelay(Math.min(10, silenceDelay + 0.5))}
                       className="px-1 hover:text-foreground text-muted-foreground"
+                      aria-label="Increase silence delay"
                     >
                       +
                     </button>
@@ -206,15 +221,14 @@ function RehearsalPlayer({
               </>
             )}
             <button
-              onClick={() =>
-                onTTSModeChange(ttsMode === "browser" ? "ai" : "browser")
-              }
+              onClick={handleTTSToggle}
               className="flex items-center gap-1 rounded-full border border-border px-3 py-1 text-xs transition-colors hover:bg-muted"
+              aria-label={`Switch to ${ttsMode === "browser" ? "AI" : "browser"} voice`}
             >
               {ttsMode === "browser" ? (
-                <Volume2 className="h-3 w-3" />
+                <Volume2 className="h-3 w-3" aria-hidden="true" />
               ) : (
-                <Bot className="h-3 w-3" />
+                <Bot className="h-3 w-3" aria-hidden="true" />
               )}
               {ttsMode === "browser" ? "Browser TTS" : "AI Voice"}
             </button>
@@ -230,7 +244,7 @@ function RehearsalPlayer({
       </div>
 
       {/* Main display */}
-      <div className="flex w-full max-w-2xl flex-1 items-center justify-center">
+      <div className="flex w-full max-w-2xl flex-1 items-center justify-center" role="status" aria-live="polite">
         {status === "finished" ? (
           <div className="text-center">
             <h2 className="text-2xl font-bold">Scene Complete</h2>
@@ -259,15 +273,15 @@ function RehearsalPlayer({
             </Badge>
             {isMyLine ? (
               <div>
-                <p className="text-2xl font-medium leading-relaxed md:text-3xl">
+                <p className="text-xl font-medium leading-relaxed md:text-3xl">
                   Your line
                 </p>
-                <p className="mt-4 text-lg text-muted-foreground">
+                <p className="mt-4 text-base text-muted-foreground md:text-lg">
                   {currentBeat.line}
                 </p>
                 {mic.listening && (
-                  <div className="mt-6 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                    <Mic className="h-4 w-4 animate-pulse text-red-500" />
+                  <div className="mt-6 flex items-center justify-center gap-2 text-sm text-muted-foreground" role="status" aria-live="assertive">
+                    <Mic className="h-4 w-4 animate-pulse text-red-500" aria-hidden="true" />
                     Listening ({currentDelay}s delay)... speak your line
                   </div>
                 )}
@@ -276,7 +290,7 @@ function RehearsalPlayer({
                 </Button>
               </div>
             ) : (
-              <p className="text-2xl font-medium leading-relaxed md:text-3xl">
+              <p className="text-xl font-medium leading-relaxed md:text-3xl">
                 {currentBeat.line}
               </p>
             )}
@@ -287,19 +301,19 @@ function RehearsalPlayer({
       {/* Transport controls */}
       {status !== "finished" && (
         <div className="flex w-full max-w-2xl items-center justify-center gap-2 pb-4">
-          <Button variant="ghost" size="icon" onClick={handleRewind}>
+          <Button variant="ghost" size="icon" onClick={handleRewind} aria-label="Previous line">
             <SkipBack className="h-5 w-5" />
           </Button>
           {status === "paused" ? (
-            <Button variant="outline" size="icon" onClick={handleResume}>
+            <Button variant="outline" size="icon" onClick={handleResume} aria-label="Resume">
               <Play className="h-5 w-5" />
             </Button>
           ) : (
-            <Button variant="outline" size="icon" onClick={handlePause}>
+            <Button variant="outline" size="icon" onClick={handlePause} aria-label="Pause">
               <Pause className="h-5 w-5" />
             </Button>
           )}
-          <Button variant="ghost" size="icon" onClick={handleSkip}>
+          <Button variant="ghost" size="icon" onClick={handleSkip} aria-label="Next line">
             <SkipForward className="h-5 w-5" />
           </Button>
         </div>

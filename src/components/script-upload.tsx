@@ -31,16 +31,16 @@ export function ScriptUpload() {
         body: JSON.stringify({ text: scriptText }),
       });
 
-      if (!res.ok) {
-        throw new Error("Failed to parse script");
-      }
-
       const parsed = await res.json();
+
+      if (!res.ok) {
+        throw new Error(parsed.error || "Failed to parse script");
+      }
       saveScript(parsed);
       saveToLibrary(parsed);
       router.push("/review");
-    } catch {
-      setError("Failed to parse the script. Please try again.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to parse the script. Please try again.");
     } finally {
       setLoading(false);
     }

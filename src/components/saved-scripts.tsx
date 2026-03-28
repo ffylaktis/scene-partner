@@ -10,7 +10,19 @@ import {
 } from "@/lib/script-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Trash2, BookOpen } from "lucide-react";
+import { toast } from "sonner";
 
 export function SavedScripts() {
   const [scripts, setScripts] = useState<SavedScript[]>([]);
@@ -27,9 +39,10 @@ export function SavedScripts() {
     router.push("/review");
   }
 
-  function handleDelete(id: string) {
+  function handleDelete(id: string, title: string) {
     removeFromLibrary(id);
     setScripts(getLibrary());
+    toast.success(`"${title}" deleted`);
   }
 
   return (
@@ -46,8 +59,9 @@ export function SavedScripts() {
             <button
               onClick={() => handleLoad(saved)}
               className="flex flex-1 items-center gap-3 text-left"
+              aria-label={`Load script: ${saved.script.title}`}
             >
-              <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <div>
                 <p className="font-medium">{saved.script.title}</p>
                 <p className="text-xs text-muted-foreground">
@@ -57,14 +71,37 @@ export function SavedScripts() {
                 </p>
               </div>
             </button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => handleDelete(saved.id)}
-              className="shrink-0 opacity-0 group-hover:opacity-100"
-            >
-              <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
-            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="shrink-0 opacity-0 group-hover:opacity-100"
+                    aria-label={`Delete script: ${saved.script.title}`}
+                  />
+                }
+              >
+                <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete script?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    &ldquo;{saved.script.title}&rdquo; will be permanently removed from your library.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    variant="destructive"
+                    onClick={() => handleDelete(saved.id, saved.script.title)}
+                  >
+                    Delete
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </div>
         ))}
       </CardContent>

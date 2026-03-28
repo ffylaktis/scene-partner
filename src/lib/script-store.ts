@@ -3,6 +3,7 @@ import { ParsedScript } from "@/types/script";
 const CURRENT_KEY = "scenePartner:currentScript";
 const CHARACTER_KEY = "scenePartner:selectedCharacter";
 const LIBRARY_KEY = "scenePartner:library";
+const EMAIL_KEY = "scenePartner:email";
 
 export interface SavedScript {
   id: string;
@@ -71,4 +72,14 @@ export function saveToLibrary(script: ParsedScript): SavedScript {
 export function removeFromLibrary(id: string) {
   const library = getLibrary().filter((s) => s.id !== id);
   setLibrary(library);
+}
+
+// --- User email ---
+
+export function saveEmail(email: string) {
+  localStorage.setItem(EMAIL_KEY, email);
+}
+
+export function loadEmail(): string | null {
+  return localStorage.getItem(EMAIL_KEY);
 }

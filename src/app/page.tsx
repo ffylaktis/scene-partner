@@ -1,5 +1,6 @@
 import { ScriptUpload } from "@/components/script-upload";
 import { SavedScripts } from "@/components/saved-scripts";
+import { EmailPrompt } from "@/components/email-prompt";
 
 export default function Home() {
   return (
@@ -10,6 +11,7 @@ export default function Home() {
           Your AI scene partner for rehearsing scripts
         </p>
       </div>
+      <EmailPrompt />
       <SavedScripts />
       <ScriptUpload />
     </main>

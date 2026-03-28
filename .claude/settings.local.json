@@ -5,7 +5,16 @@
       "Bash(npx shadcn@latest init -d --base-color zinc)",
       "Bash(npx shadcn@latest init -d)",
       "Bash(npx shadcn@latest add card textarea select tabs progress separator badge -y)",
-      "Bash(npm run:*)"
+      "Bash(npm run:*)",
+      "Bash(npx shadcn@latest add alert-dialog sonner -y)",
+      "Bash(npx shadcn@latest add alert-dialog sonner --overwrite)",
+      "Bash(npx shadcn@latest add sonner --overwrite)",
+      "Bash(npx next:*)",
+      "Bash(gh auth:*)",
+      "Bash(winget install:*)",
+      "Bash(export PATH=\"/c/Program Files/GitHub CLI:$PATH\")",
+      "Bash(gh repo:*)",
+      "Bash(npx vercel:*)"
     ]
   }
 }
