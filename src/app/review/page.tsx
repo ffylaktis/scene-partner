@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { ParsedScript, ScriptBeat } from "@/types/script";
+import { ParsedScript, ScriptBeat, SUPPORTED_LANGUAGES, TTS_VOICES } from "@/types/script";
 import {
   loadScript,
   saveScript,
   saveSelectedCharacter,
   saveToLibrary,
+  saveLanguage,
+  loadLanguage,
 } from "@/lib/script-store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,12 +33,14 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Trash2, Plus, Play, Timer, Loader2, ArrowLeft } from "lucide-react";
+import { Trash2, Plus, Play, Timer, Loader2, ArrowLeft, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function ReviewPage() {
   const [script, setScript] = useState<ParsedScript | null>(null);
   const [selectedCharacter, setSelectedCharacter] = useState<string>("");
+  const [language, setLanguage] = useState<string>("en-US");
+  const undoStackRef = useRef<{ beat: ScriptBeat; index: number }[]>([]);
   const router = useRouter();
 
   useEffect(() => {
@@ -46,6 +50,7 @@ export default function ReviewPage() {
       return;
     }
     setScript(loaded);
+    setLanguage(loaded.language || loadLanguage());
     if (loaded.characters.length > 0) {
       setSelectedCharacter(loaded.characters[0]);
     }
@@ -66,6 +71,8 @@ export default function ReviewPage() {
 
   function deleteBeat(index: number) {
     if (!script) return;
+    const deleted = script.beats[index];
+    undoStackRef.current.push({ beat: deleted, index });
     const newBeats = script.beats.filter((_, i) => i !== index);
     const newCharacters = [
       ...new Set(newBeats.map((b) => b.character).filter(Boolean)),
@@ -73,7 +80,28 @@ export default function ReviewPage() {
     const updated = { ...script, beats: newBeats, characters: newCharacters };
     setScript(updated);
     saveScript(updated);
+    toast.success("Line deleted", {
+      action: { label: "Undo", onClick: undoDelete },
+      duration: 5000,
+    });
   }
+
+  const undoDelete = useCallback(() => {
+    const entry = undoStackRef.current.pop();
+    if (!entry) return;
+    setScript((prev) => {
+      if (!prev) return prev;
+      const newBeats = [...prev.beats];
+      newBeats.splice(entry.index, 0, entry.beat);
+      const newCharacters = [
+        ...new Set(newBeats.map((b) => b.character).filter(Boolean)),
+      ];
+      const updated = { ...prev, beats: newBeats, characters: newCharacters };
+      saveScript(updated);
+      return updated;
+    });
+    toast.info("Line restored");
+  }, []);
 
   function addBeat(afterIndex: number) {
     if (!script) return;
@@ -91,19 +119,34 @@ export default function ReviewPage() {
 
   function startRehearsal() {
     if (!script || !selectedCharacter) return;
-    saveScript(script);
-    saveToLibrary(script);
+    const updated = { ...script, language };
+    saveScript(updated);
+    saveToLibrary(updated);
     saveSelectedCharacter(selectedCharacter);
+    saveLanguage(language);
     toast.success("Script saved to library");
     router.push("/rehearse");
   }
 
   if (!script) {
     return (
-      <main className="flex flex-1 items-center justify-center">
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin" />
-          <span>Loading script...</span>
+      <main className="flex flex-1 flex-col p-4">
+        <div className="mx-auto w-full max-w-3xl space-y-6">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 animate-pulse rounded bg-muted" />
+            <div className="space-y-2">
+              <div className="h-6 w-40 animate-pulse rounded bg-muted" />
+              <div className="h-4 w-64 animate-pulse rounded bg-muted" />
+            </div>
+          </div>
+          <div className="rounded-lg border border-border p-4 space-y-3">
+            {[...Array(6)].map((_, i) => (
+              <div key={i} className="flex gap-2">
+                <div className="h-8 w-28 animate-pulse rounded bg-muted" />
+                <div className="h-8 flex-1 animate-pulse rounded bg-muted" />
+              </div>
+            ))}
+          </div>
         </div>
       </main>
     );
@@ -253,6 +296,56 @@ export default function ReviewPage() {
                 </SelectContent>
               </Select>
             </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="language-select" className="text-sm font-medium whitespace-nowrap">Language:</label>
+              <Select value={language} onValueChange={(v) => v && setLanguage(v)}>
+                <SelectTrigger className="w-40" id="language-select">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <SelectItem key={lang.code} value={lang.code}>
+                      {lang.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {script.characters.filter((c) => c !== selectedCharacter).length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium whitespace-nowrap">Voices:</span>
+                {script.characters
+                  .filter((c) => c !== selectedCharacter)
+                  .map((char) => (
+                    <div key={char} className="flex items-center gap-1">
+                      <span className="text-xs text-muted-foreground">{char}:</span>
+                      <Select
+                        value={script.characterVoices?.[char] || "alloy"}
+                        onValueChange={(v) => {
+                          if (!v) return;
+                          const updated = {
+                            ...script,
+                            characterVoices: { ...script.characterVoices, [char]: v },
+                          };
+                          setScript(updated);
+                          saveScript(updated);
+                        }}
+                      >
+                        <SelectTrigger className="h-7 w-24 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {TTS_VOICES.map((voice) => (
+                            <SelectItem key={voice.id} value={voice.id}>
+                              {voice.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ))}
+              </div>
+            )}
             <div className="hidden sm:block sm:flex-1" />
             <div className="flex items-center gap-2">
               <div className="flex flex-wrap gap-1">

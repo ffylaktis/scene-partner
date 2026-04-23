@@ -1,6 +1,8 @@
 import { generateText, Output } from "ai";
-import { anthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
+import { rateLimitByIP } from "@/lib/rate-limit";
+
+const MAX_SCRIPT_LENGTH = 50_000; // ~50KB, enough for a full act
 
 const scriptSchema = z.object({
   title: z.string().describe("The title of the script or scene"),
@@ -21,7 +23,17 @@ const scriptSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const { text } = await req.json();
+  const limited = rateLimitByIP(req, "parse-script", { windowMs: 60_000, max: 5 });
+  if (limited) return limited;
+
+  let body: { text?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: "Invalid request body." }, { status: 400 });
+  }
+
+  const { text } = body;
 
   if (!text || typeof text !== "string") {
     return Response.json({ error: "No script text provided." }, { status: 400 });
@@ -34,11 +46,18 @@ export async function POST(req: Request) {
     );
   }
 
+  if (text.length > MAX_SCRIPT_LENGTH) {
+    return Response.json(
+      { error: `Script is too long (${Math.round(text.length / 1000)}KB). Please limit to a single scene or act.` },
+      { status: 400 }
+    );
+  }
+
   try {
-  const { experimental_output: parsed } = await generateText({
-    model: anthropic("claude-sonnet-4-6"),
-    output: Output.object({ schema: scriptSchema }),
-    prompt: `Parse the following script/screenplay into structured data.
+    const { experimental_output: parsed } = await generateText({
+      model: "anthropic/claude-sonnet-4.6",
+      output: Output.object({ schema: scriptSchema }),
+      prompt: `Parse the following script/screenplay into structured data.
 
 Rules:
 - Identify ALL unique character names
@@ -50,23 +69,23 @@ Rules:
 
 Script:
 ${text}`,
-  });
+    });
 
-  if (!parsed || !parsed.beats || parsed.beats.length === 0) {
-    return Response.json(
-      { error: "Could not identify any dialogue in the script. Make sure it contains character names and lines." },
-      { status: 422 }
-    );
-  }
+    if (!parsed || !parsed.beats || parsed.beats.length === 0) {
+      return Response.json(
+        { error: "Could not identify any dialogue in the script. Make sure it contains character names and lines." },
+        { status: 422 }
+      );
+    }
 
-  if (parsed.characters.length < 2) {
-    return Response.json(
-      { error: "Only one character found. A scene needs at least two characters to rehearse with a partner." },
-      { status: 422 }
-    );
-  }
+    if (parsed.characters.length < 2) {
+      return Response.json(
+        { error: "Only one character found. A scene needs at least two characters to rehearse with a partner." },
+        { status: 422 }
+      );
+    }
 
-  return Response.json(parsed);
+    return Response.json(parsed);
   } catch (e) {
     const message = e instanceof Error ? e.message : "Unknown error";
     return Response.json(

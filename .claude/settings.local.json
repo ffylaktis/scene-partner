@@ -14,7 +14,9 @@
       "Bash(winget install:*)",
       "Bash(export PATH=\"/c/Program Files/GitHub CLI:$PATH\")",
       "Bash(gh repo:*)",
-      "Bash(npx vercel:*)"
+      "Bash(npx vercel:*)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(npx wrangler:*)"
     ]
   }
 }

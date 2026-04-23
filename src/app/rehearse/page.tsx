@@ -79,8 +79,9 @@ function RehearsalPlayer({
   onTTSModeChange: (mode: TTSMode) => void;
   onExit: () => void;
 }) {
+  const language = script.language || "en-US";
   const rehearsal = useRehearsal(script, myCharacter);
-  const { speak, stop } = useTTS(ttsMode);
+  const { speak, stop, preload } = useTTS(ttsMode, language);
   const isSpeakingRef = useRef(false);
   const [micEnabled, setMicEnabled] = useState(true);
   const [silenceDelay, setSilenceDelay] = useState(2);
@@ -88,12 +89,46 @@ function RehearsalPlayer({
   // Per-beat delay: use beat-specific delay if set, otherwise global default
   const currentDelay = rehearsal.currentBeat?.silenceDelay ?? silenceDelay;
 
+  const [browserWarningShown, setBrowserWarningShown] = useState(false);
+
   const mic = useSpeechRecognition({
     onSpeechEnd: () => {
       rehearsal.advance();
     },
+    onPermissionDenied: () => {
+      setMicEnabled(false);
+      toast.error(
+        "Microphone access was denied. You can use the Skip button to advance your lines manually.",
+        { duration: 6000 }
+      );
+    },
     silenceTimeout: currentDelay * 1000,
+    language,
   });
+
+  // Warn once if speech recognition fell back to volume detection
+  useEffect(() => {
+    if (mic.mode === "volume" && !browserWarningShown) {
+      setBrowserWarningShown(true);
+      toast.warning(
+        "Speech recognition isn't supported in this browser. Using volume detection instead — it can detect when you stop speaking but can't verify your lines.",
+        { duration: 8000 }
+      );
+    }
+  }, [mic.mode, browserWarningShown]);
+
+  // Preload the next non-player line while user is reading/speaking
+  useEffect(() => {
+    if (ttsMode !== "ai") return;
+    const nextIndex = rehearsal.currentBeatIndex + 1;
+    for (let i = nextIndex; i < script.beats.length; i++) {
+      const beat = script.beats[i];
+      if (beat.character !== myCharacter) {
+        preload(beat.line, script.characterVoices?.[beat.character] || "alloy");
+        break;
+      }
+    }
+  }, [rehearsal.currentBeatIndex, ttsMode, script, myCharacter, preload]);
 
   const playCurrentBeat = useCallback(async () => {
     const beat = rehearsal.currentBeat;
@@ -109,8 +144,11 @@ function RehearsalPlayer({
       rehearsal.setPlaying();
       if (!isSpeakingRef.current) {
         isSpeakingRef.current = true;
+        const voice = script.characterVoices?.[beat.character] || "alloy";
         try {
-          await speak(beat.line);
+          await speak(beat.line, voice);
+        } catch {
+          toast.error("Failed to play line. Skipping.");
         } finally {
           isSpeakingRef.current = false;
         }

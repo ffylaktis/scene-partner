@@ -3,6 +3,7 @@ import { ParsedScript } from "@/types/script";
 const CURRENT_KEY = "scenePartner:currentScript";
 const CHARACTER_KEY = "scenePartner:selectedCharacter";
 const LIBRARY_KEY = "scenePartner:library";
+const LANGUAGE_KEY = "scenePartner:language";
 const EMAIL_KEY = "scenePartner:email";
 
 export interface SavedScript {
@@ -72,6 +73,16 @@ export function saveToLibrary(script: ParsedScript): SavedScript {
 export function removeFromLibrary(id: string) {
   const library = getLibrary().filter((s) => s.id !== id);
   setLibrary(library);
+}
+
+// --- Language preference ---
+
+export function saveLanguage(lang: string) {
+  localStorage.setItem(LANGUAGE_KEY, lang);
+}
+
+export function loadLanguage(): string {
+  return localStorage.getItem(LANGUAGE_KEY) || "en-US";
 }
 
 // --- User email ---

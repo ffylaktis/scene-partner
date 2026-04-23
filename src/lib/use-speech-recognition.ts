@@ -4,7 +4,9 @@ import { useCallback, useRef, useState } from "react";
 
 interface UseSpeechRecognitionOptions {
   onSpeechEnd: () => void;
+  onPermissionDenied?: () => void;
   silenceTimeout?: number;
+  language?: string;
 }
 
 export type DetectionMode = "speech" | "volume" | null;
@@ -14,7 +16,9 @@ export type DetectionMode = "speech" | "volume" | null;
 // 2. Fall back to Web Audio API volume detection (works everywhere)
 export function useSpeechRecognition({
   onSpeechEnd,
+  onPermissionDenied,
   silenceTimeout = 2000,
+  language = "en-US",
 }: UseSpeechRecognitionOptions) {
   const [listening, setListening] = useState(false);
   const [mode, setMode] = useState<DetectionMode>(null);
@@ -24,6 +28,8 @@ export function useSpeechRecognition({
   silenceTimeoutRef.current = silenceTimeout;
   const onSpeechEndRef = useRef(onSpeechEnd);
   onSpeechEndRef.current = onSpeechEnd;
+  const onPermissionDeniedRef = useRef(onPermissionDenied);
+  onPermissionDeniedRef.current = onPermissionDenied;
 
   // Shared refs
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -90,6 +96,7 @@ export function useSpeechRecognition({
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
+      onPermissionDeniedRef.current?.();
       return;
     }
 
@@ -157,7 +164,7 @@ export function useSpeechRecognition({
     const recognition = new SpeechRecognition();
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = "en-US";
+    recognition.lang = language;
     recognitionRef.current = recognition;
 
     let started = false;
@@ -196,6 +203,12 @@ export function useSpeechRecognition({
         e.error === "network" ||
         e.error === "service-not-allowed" ||
         e.error === "not-allowed";
+
+      if (e.error === "not-allowed") {
+        cleanupSpeech();
+        onPermissionDeniedRef.current?.();
+        return;
+      }
 
       if (fatal) {
         // Speech API won't work — fall back to volume detection
